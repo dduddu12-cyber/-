@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>보고 대기 시스템</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+    background: #f4f5f7;
+    margin: 0;
+    padding: 20px;
+    color: #222;
+  }
+  .container { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: #777; font-size: 13px; margin-bottom: 20px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+  .tab-btn {
+    flex: 1; padding: 12px; border: none; border-radius: 8px;
+    background: #e5e7eb; font-size: 14px; font-weight: 600; cursor: pointer;
+    color: #555;
+  }
+  .tab-btn.active { background: #2563eb; color: white; }
+  .card {
+    background: white; border-radius: 12px; padding: 20px;
+    margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #444; }
+  select, input[type=text], textarea {
+    width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px;
+    font-size: 14px; margin-bottom: 14px; font-family: inherit;
+  }
+  textarea { min-height: 70px; resize: vertical; }
+  button.primary {
+    background: #2563eb; color: white; border: none; padding: 12px 20px;
+    border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; width: 100%;
+  }
+  button.primary:hover { background: #1d4ed8; }
+  .sort-toggle { display: flex; gap: 8px; margin-bottom: 14px; }
+  .sort-toggle button {
+    flex: 1; padding: 8px; border: 1px solid #ddd; background: white;
+    border-radius: 8px; font-size: 13px; cursor: pointer;
+  }
+  .sort-toggle button.active { background: #111; color: white; border-color: #111; }
+  .report-item {
+    border: 1px solid #eee; border-radius: 10px; padding: 14px; margin-bottom: 10px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  }
+  .report-item.urgent { border-left: 4px solid #dc2626; }
+  .report-item .info { flex: 1; }
+  .report-item .title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+  .report-item .meta { font-size: 12px; color: #999; margin-bottom: 6px; }
+  .report-item .content { font-size: 13px; color: #555; white-space: pre-wrap; }
+  .badge {
+    display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 10px;
+    background: #fee2e2; color: #b91c1c; font-weight: 600; margin-right: 6px;
+  }
+  .badge.normal { background: #e0e7ff; color: #3730a3; }
+  button.approve {
+    background: #16a34a; color: white; border: none; padding: 10px 14px;
+    border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  }
+  button.approve:hover { background: #15803d; }
+  .empty { text-align: center; color: #aaa; padding: 30px 0; font-size: 14px; }
+  .roster-manage { font-size: 13px; color: #2563eb; cursor: pointer; margin-bottom: 10px; display: inline-block; }
+  .roster-edit { display: none; }
+  .roster-edit.show { display: block; }
+  .name-tag {
+    display: inline-flex; align-items: center; gap: 6px; background: #f1f5f9;
+    padding: 4px 10px; border-radius: 16px; font-size: 13px; margin: 3px 4px 3px 0;
+  }
+  .name-tag button { border: none; background: none; color: #999; cursor: pointer; font-size: 12px; padding: 0; }
+  .popup-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center;
+    z-index: 999;
+  }
+  .popup-box {
+    background: white; border-radius: 16px; padding: 30px; max-width: 340px; text-align: center;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+  }
+  .popup-box .icon { font-size: 40px; margin-bottom: 10px; }
+  .popup-box h2 { margin: 0 0 8px; font-size: 18px; }
+  .popup-box p { color: #666; font-size: 14px; margin: 0 0 20px; }
+  .status-tag { font-size: 12px; padding: 3px 8px; border-radius: 8px; background: #dcfce7; color: #166534; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📋 보고 대기 시스템</h1>
+  <div class="sub">보고자는 요청을 등록하고, 팀장은 준비되면 승인합니다.</div>
+
+  <div class="tabs">
+    <button class="tab-btn active" id="tabReporter" onclick="switchTab('reporter')">보고자 화면</button>
+    <button class="tab-btn" id="tabLeader" onclick="switchTab('leader')">팀장 화면</button>
+  </div>
+
+  <!-- 보고자 화면 -->
+  <div id="viewReporter">
+    <div class="card">
+      <span class="roster-manage" onclick="toggleRosterEdit()">팀원 명단 관리</span>
+      <div class="roster-edit" id="rosterEdit">
+        <div id="nameTags" style="margin-bottom:10px;"></div>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="newNameInput" placeholder="이름 입력" style="margin-bottom:0;">
+          <button class="primary" style="width:auto; padding:10px 16px;" onclick="addTeamMember()">추가</button>
+        </div>
+      </div>
+
+      <label>보고자</label>
+      <select id="reporterName"></select>
+
+      <label>보고 제목</label>
+      <input type="text" id="reportTitle" placeholder="예: 8월 워크숍 예산안 관련">
+
+      <label>보고 내용 (간략히)</label>
+      <textarea id="reportContent" placeholder="핵심 내용을 2~3줄로 요약해주세요"></textarea>
+
+      <label>긴급도</label>
+      <select id="reportUrgency">
+        <option value="normal">보통</option>
+        <option value="urgent">긴급</option>
+      </select>
+
+      <button class="primary" onclick="submitReport()">보고하기</button>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:600; font-size:14px; margin-bottom:10px;">내 보고 현황</div>
+      <div id="myReportsList"></div>
+    </div>
+  </div>
+
+  <!-- 팀장 화면 -->
+  <div id="viewLeader" style="display:none;">
+    <div class="card">
+      <div class="sort-toggle">
+        <button class="active" id="sortOrder" onclick="setSort('order')">제출 순서</button>
+        <button id="sortPriority" onclick="setSort('priority')">중요도 순</button>
+      </div>
+      <div id="pendingList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentSort = 'order';
+let currentTab = 'reporter';
+let notifiedIds = new Set();
+let audioCtx = null;
+
+function switchTab(tab) {
+  currentTab = tab;
+  document.getElementById('tabReporter').classList.toggle('active', tab === 'reporter');
+  document.getElementById('tabLeader').classList.toggle('active', tab === 'leader');
+  document.getElementById('viewReporter').style.display = tab === 'reporter' ? 'block' : 'none';
+  document.getElementById('viewLeader').style.display = tab === 'leader' ? 'block' : 'none';
+  refresh();
+}
+
+function setSort(mode) {
+  currentSort = mode;
+  document.getElementById('sortOrder').classList.toggle('active', mode === 'order');
+  document.getElementById('sortPriority').classList.toggle('active', mode === 'priority');
+  refresh();
+}
+
+function toggleRosterEdit() {
+  document.getElementById('rosterEdit').classList.toggle('show');
+}
+
+async function getRoster() {
+  try {
+    const res = await window.storage.get('team-roster', true);
+    return res ? JSON.parse(res.value) : ['홍길동', '김철수'];
+  } catch (e) {
+    return ['홍길동', '김철수'];
+  }
+}
+
+async function saveRoster(roster) {
+  try {
+    await window.storage.set('team-roster', JSON.stringify(roster), true);
+  } catch (e) { console.error(e); }
+}
+
+async function addTeamMember() {
+  const input = document.getElementById('newNameInput');
+  const name = input.value.trim();
+  if (!name) return;
+  const roster = await getRoster();
+  if (!roster.includes(name)) roster.push(name);
+  await saveRoster(roster);
+  input.value = '';
+  renderRoster();
+  renderReporterSelect();
+}
+
+async function removeTeamMember(name) {
+  let roster = await getRoster();
+  roster = roster.filter(n => n !== name);
+  await saveRoster(roster);
+  renderRoster();
+  renderReporterSelect();
+}
+
+async function renderRoster() {
+  const roster = await getRoster();
+  const container = document.getElementById('nameTags');
+  container.innerHTML = roster.map(name =>
+    `<span class="name-tag">${escapeHtml(name)} <button onclick="removeTeamMember('${escapeHtml(name)}')">✕</button></span>`
+  ).join('');
+}
+
+async function renderReporterSelect() {
+  const roster = await getRoster();
+  const sel = document.getElementById('reporterName');
+  const prev = sel.value;
+  sel.innerHTML = roster.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+  if (roster.includes(prev)) sel.value = prev;
+}
+
+function escapeHtml(s) {
+  const div = document.createElement('div');
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+async function getReports() {
+  try {
+    const res = await window.storage.get('reports-queue', true);
+    return res ? JSON.parse(res.value) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+async function saveReports(reports) {
+  try {
+    await window.storage.set('reports-queue', JSON.stringify(reports), true);
+  } catch (e) { console.error(e); }
+}
+
+async function submitReport() {
+  const name = document.getElementById('reporterName').value;
+  const title = document.getElementById('reportTitle').value.trim();
+  const content = document.getElementById('reportContent').value.trim();
+  const urgency = document.getElementById('reportUrgency').value;
+
+  if (!title) { alert('보고 제목을 입력해주세요.'); return; }
+
+  const reports = await getReports();
+  reports.push({
+    id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
+    name, title, content, urgency,
+    status: 'pending',
+    submittedAt: Date.now(),
+    approvedAt: null
+  });
+  await saveReports(reports);
+
+  document.getElementById('reportTitle').value = '';
+  document.getElementById('reportContent').value = '';
+  refresh();
+}
+
+async function approveReport(id) {
+  const reports = await getReports();
+  const r = reports.find(x => x.id === id);
+  if (r) {
+    r.status = 'approved';
+    r.approvedAt = Date.now();
+  }
+  await saveReports(reports);
+  refresh();
+}
+
+function playChime() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = audioCtx.currentTime;
+    [880, 1174].forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.frequency.value = freq;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.001, now + i * 0.15);
+      gain.gain.linearRampToValueAtTime(0.3, now + i * 0.15 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.15 + 0.4);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + i * 0.15);
+      osc.stop(now + i * 0.15 + 0.4);
+    });
+  } catch (e) { console.error(e); }
+}
+
+function showPopup(report) {
+  const overlay = document.createElement('div');
+  overlay.className = 'popup-overlay';
+  overlay.innerHTML = `
+    <div class="popup-box">
+      <div class="icon">🔔</div>
+      <h2>보고 승인되었습니다</h2>
+      <p>"${escapeHtml(report.title)}" 지금 보고하러 가세요!</p>
+      <button class="primary" onclick="this.closest('.popup-overlay').remove()">확인</button>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification('보고 승인됨', { body: report.title + ' - 지금 보고하러 가세요' });
+  }
+}
+
+async function renderMyReports() {
+  const name = document.getElementById('reporterName').value;
+  const reports = await getReports();
+  const mine = reports.filter(r => r.name === name).sort((a, b) => b.submittedAt - a.submittedAt).slice(0, 10);
+  const container = document.getElementById('myReportsList');
+
+  if (mine.length === 0) {
+    container.innerHTML = '<div class="empty">제출한 보고가 없습니다.</div>';
+    return;
+  }
+
+  container.innerHTML = mine.map(r => `
+    <div class="report-item ${r.urgency === 'urgent' ? 'urgent' : ''}">
+      <div class="info">
+        <div class="title">${r.urgency === 'urgent' ? '<span class=\"badge\">긴급</span>' : '<span class=\"badge normal\">보통</span>'}${escapeHtml(r.title)}</div>
+        <div class="meta">${new Date(r.submittedAt).toLocaleString('ko-KR')}</div>
+      </div>
+      <div>${r.status === 'approved' ? '<span class="status-tag">승인됨</span>' : '<span class="status-tag" style="background:#fef3c7;color:#92400e;">대기중</span>'}</div>
+    </div>
+  `).join('');
+
+  // check for newly approved reports to notify
+  mine.forEach(r => {
+    if (r.status === 'approved' && !notifiedIds.has(r.id)) {
+      notifiedIds.add(r.id);
+      playChime();
+      showPopup(r);
+    }
+  });
+}
+
+async function renderPendingList() {
+  let reports = await getReports();
+  reports = reports.filter(r => r.status === 'pending');
+
+  if (currentSort === 'order') {
+    reports.sort((a, b) => a.submittedAt - b.submittedAt);
+  } else {
+    reports.sort((a, b) => {
+      if (a.urgency === b.urgency) return a.submittedAt - b.submittedAt;
+      return a.urgency === 'urgent' ? -1 : 1;
+    });
+  }
+
+  const container = document.getElementById('pendingList');
+  if (reports.length === 0) {
+    container.innerHTML = '<div class="empty">대기 중인 보고가 없습니다.</div>';
+    return;
+  }
+
+  container.innerHTML = reports.map(r => `
+    <div class="report-item ${r.urgency === 'urgent' ? 'urgent' : ''}">
+      <div class="info">
+        <div class="title">${r.urgency === 'urgent' ? '<span class=\"badge\">긴급</span>' : '<span class=\"badge normal\">보통</span>'}${escapeHtml(r.title)}</div>
+        <div class="meta">${escapeHtml(r.name)} · ${new Date(r.submittedAt).toLocaleString('ko-KR')}</div>
+        <div class="content">${escapeHtml(r.content)}</div>
+      </div>
+      <button class="approve" onclick="approveReport('${r.id}')">승인</button>
+    </div>
+  `).join('');
+}
+
+async function refresh() {
+  if (currentTab === 'reporter') {
+    await renderMyReports();
+  } else {
+    await renderPendingList();
+  }
+}
+
+async function init() {
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+  await renderRoster();
+  await renderReporterSelect();
+  document.getElementById('reporterName').addEventListener('change', renderMyReports);
+  await refresh();
+  setInterval(refresh, 3000);
+}
+
+init();
+</script>
+</body>
+</html>
